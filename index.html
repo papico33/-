@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>神秘的テトリス</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: radial-gradient(ellipse at center, #1a0033 0%, #000011 100%);
+            font-family: 'Arial', sans-serif;
+            color: #fff;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .star {
+            position: absolute;
+            background: #fff;
+            border-radius: 50%;
+            animation: twinkle 2s infinite alternate;
+        }
+
+        @keyframes twinkle {
+            0% { opacity: 0.3; transform: scale(1); }
+            100% { opacity: 1; transform: scale(1.2); }
+        }
+
+        .game-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            position: relative;
+            z-index: 2;
+        }
+
+        .game-board {
+            position: relative;
+            border: 3px solid #00ffff;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            box-shadow: 0 0 30px #00ffff, inset 0 0 30px rgba(0, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        canvas {
+            display: block;
+            border-radius: 7px;
+        }
+
+        .ui {
+            position: absolute;
+            top: 20px;
+            right: -200px;
+            width: 180px;
+            text-align: center;
+        }
+
+        .score, .level, .lines {
+            margin: 10px 0;
+            padding: 10px;
+            background: rgba(0, 255, 255, 0.1);
+            border: 1px solid #00ffff;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+        }
+
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 3;
+        }
+
+        .control-btn {
+            width: 60px;
+            height: 60px;
+            background: rgba(0, 255, 255, 0.2);
+            border: 2px solid #00ffff;
+            border-radius: 50%;
+            color: #00ffff;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            user-select: none;
+        }
+
+        .control-btn:hover, .control-btn:active {
+            background: rgba(0, 255, 255, 0.4);
+            box-shadow: 0 0 15px #00ffff;
+            transform: scale(1.1);
+        }
+
+        .particle {
+            position: fixed;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        @keyframes particleFloat {
+            0% { 
+                transform: translateY(0) rotate(0deg) scale(1); 
+                opacity: 1; 
+            }
+            50% {
+                transform: translateY(var(--translateY, -50px)) translateX(var(--translateX, 0px)) rotate(180deg) scale(1.2);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateY(var(--translateY, -100px)) translateX(var(--translateX, 0px)) rotate(360deg) scale(0); 
+                opacity: 0; 
+            }
+        }
+
+        .game-over {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #ff00ff;
+            border-radius: 15px;
+            padding: 30px;
+            text-align: center;
+            box-shadow: 0 0 50px #ff00ff;
+            z-index: 100;
+            display: none;
+        }
+
+        .restart-btn {
+            background: linear-gradient(45deg, #ff00ff, #00ffff);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            color: white;
+            cursor: pointer;
+            margin-top: 15px;
+            font-size: 16px;
+            transition: transform 0.3s ease;
+        }
+
+        .restart-btn:hover {
+            transform: scale(1.1);
+        }
+
+        @media (max-width: 768px) {
+            .ui {
+                position: fixed;
+                top: 10px;
+                right: 10px;
+                width: 120px;
+            }
+            
+            .score, .level, .lines {
+                margin: 5px 0;
+                padding: 5px;
+                font-size: 12px;
+            }
+            
+            .control-btn {
+                width: 50px;
+                height: 50px;
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="stars"></div>
+    
+    <div class="game-container">
+        <div class="game-board">
+            <canvas id="gameCanvas" width="300" height="600"></canvas>
+            <div class="ui">
+                <div class="score">スコア: <span id="score">0</span></div>
+                <div class="level">レベル: <span id="level">1</span></div>
+                <div class="lines">ライン: <span id="lines">0</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="control-btn" id="leftBtn">←</div>
+        <div class="control-btn" id="downBtn">↓</div>
+        <div class="control-btn" id="rotateBtn">↻</div>
+        <div class="control-btn" id="rightBtn">→</div>
+        <div class="control-btn" id="muteBtn">🔊</div>
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <h2 style="color: #ff00ff; margin-bottom: 15px;">ゲームオーバー</h2>
+        <p>最終スコア: <span id="finalScore">0</span></p>
+        <button class="restart-btn" onclick="restartGame()">リスタート</button>
+    </div>
+
+    <script>
+        // 星空アニメーション
+        function createStars() {
+            const starsContainer = document.querySelector('.stars');
+            const numStars = 100;
+
+            for (let i = 0; i < numStars; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.width = Math.random() * 3 + 1 + 'px';
+                star.style.height = star.style.width;
+                star.style.animationDelay = Math.random() * 2 + 's';
+                starsContainer.appendChild(star);
+            }
+        }
+
+        createStars();
+
+        // 音響システム
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        let isMuted = false;
+
+        // サウンドエフェクト生成
+        function createBeep(frequency, duration, volume = 0.1) {
+            if (isMuted || !audioContext) return;
+            
+            try {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+                oscillator.type = 'sine';
+                
+                gainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+                
+                oscillator.start(audioContext.currentTime);
+                oscillator.stop(audioContext.currentTime + duration);
+            } catch (e) {
+                console.log('Audio not supported');
+            }
+        }
+
+        // 複合音を作る関数
+        function playChord(frequencies, duration, volume = 0.1) {
+            frequencies.forEach(freq => createBeep(freq, duration, volume / frequencies.length));
+        }
+
+        // BGM用オシレーター
+        let bgmOscillators = [];
+        let bgmGainNode = null;
+        let bgmStarted = false;
+
+        function startBGM() {
+            if (isMuted || bgmStarted || !audioContext) return;
+            
+            try {
+                bgmGainNode = audioContext.createGain();
+                bgmGainNode.connect(audioContext.destination);
+                bgmGainNode.gain.setValueAtTime(0.03, audioContext.currentTime);
+
+                // 神秘的なアンビエント音楽
+                const notes = [
+                    { freq: 220, delay: 0 },    // A3
+                    { freq: 329.63, delay: 2 }, // E4
+                    { freq: 440, delay: 4 },    // A4
+                    { freq: 523.25, delay: 6 }, // C5
+                    { freq: 659.25, delay: 8 }  // E5
+                ];
+
+                function playBGMLoop() {
+                    if (isMuted) return;
+                    
+                    notes.forEach((note, index) => {
+                        setTimeout(() => {
+                            if (!isMuted && audioContext) {
+                                const osc = audioContext.createOscillator();
+                                const gain = audioContext.createGain();
+                                
+                                osc.connect(gain);
+                                gain.connect(bgmGainNode);
+                                
+                                osc.frequency.setValueAtTime(note.freq, audioContext.currentTime);
+                                osc.type = 'sine';
+                                
+                                gain.gain.setValueAtTime(0, audioContext.currentTime);
+                                gain.gain.linearRampToValueAtTime(0.05, audioContext.currentTime + 0.5);
+                                gain.gain.linearRampToValueAtTime(0, audioContext.currentTime + 3);
+                                
+                                osc.start(audioContext.currentTime);
+                                osc.stop(audioContext.currentTime + 3);
+                                
+                                bgmOscillators.push(osc);
+                            }
+                        }, note.delay * 1000);
+                    });
+                    
+                    if (!isMuted) {
+                        setTimeout(playBGMLoop, 10000); // 10秒後にループ
+                    }
+                }
+                
+                playBGMLoop();
+                bgmStarted = true;
+            } catch (e) {
+                console.log('BGM not supported');
+            }
+        }
+
+        function stopBGM() {
+            bgmOscillators.forEach(osc => {
+                try {
+                    osc.stop();
+                } catch (e) {}
+            });
+            bgmOscillators = [];
+            bgmStarted = false;
+        }
+
+        // 効果音
+        const sounds = {
+            move: () => createBeep(300, 0.1, 0.05),
+            rotate: () => playChord([400, 500], 0.15, 0.06),
+            drop: () => createBeep(200, 0.2, 0.08),
+            lineClear: () => {
+                setTimeout(() => createBeep(523.25, 0.3, 0.1), 0);
+                setTimeout(() => createBeep(659.25, 0.3, 0.1), 100);
+                setTimeout(() => createBeep(783.99, 0.3, 0.1), 200);
+                setTimeout(() => createBeep(1046.5, 0.5, 0.12), 300);
+            },
+            gameOver: () => {
+                setTimeout(() => createBeep(440, 0.5, 0.1), 0);
+                setTimeout(() => createBeep(369.99, 0.5, 0.1), 200);
+                setTimeout(() => createBeep(329.63, 0.5, 0.1), 400);
+                setTimeout(() => createBeep(293.66, 1, 0.12), 600);
+            }
+        };
+
+        // ゲーム設定
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const BOARD_WIDTH = 10;
+        const BOARD_HEIGHT = 20;
+        const BLOCK_SIZE = 30;
+
+        // ゲーム状態
+        let gameState = {
+            board: Array(BOARD_HEIGHT).fill().map(() => Array(BOARD_WIDTH).fill(0)),
+            currentPiece: null,
+            currentX: 0,
+            currentY: 0,
+            score: 0,
+            level: 1,
+            lines: 0,
+            gameOver: false,
+            dropTime: 0,
+            dropInterval: 1000
+        };
+
+        // 神秘的なカラーパレット設定（YAML形式）
+        const mysticalColors = `
+# 神秘的テトリスカラーパレット
+colors:
+  cosmic_blue: "#1E90FF"      # 宇宙の青
+  nebula_purple: "#9370DB"    # 星雲の紫
+  aurora_green: "#00FF7F"     # オーロラの緑
+  stellar_gold: "#FFD700"     # 恒星の金
+  galaxy_pink: "#FF69B4"      # 銀河のピンク
+  void_violet: "#8A2BE2"      # 虚空の紫
+  crystal_cyan: "#00BFFF"     # 水晶のシアン
+  mystic_magenta: "#FF1493"   # 神秘のマゼンタ
+  ethereal_teal: "#40E0D0"    # 幽玄のティール
+  celestial_lime: "#32CD32"   # 天体のライム
+        `.trim();
+
+        // YAML風設定を解析して色を取得
+        function parseColors(yamlString) {
+            const lines = yamlString.split('\n');
+            const colors = {};
+            
+            for (const line of lines) {
+                if (line.includes(':') && line.includes('#')) {
+                    const key = line.split(':')[0].trim();
+                    const color = line.match(/#[0-9A-Fa-f]{6}/)[0];
+                    colors[key] = color;
+                }
+            }
+            return colors;
+        }
+
+        const colorPalette = parseColors(mysticalColors);
+        const colorValues = Object.values(colorPalette);
+
+        // テトリスピース（神秘的な色）
+        const pieces = [
+            { shape: [[1,1,1,1]], color: colorPalette.cosmic_blue },     // I - 宇宙の青
+            { shape: [[1,1],[1,1]], color: colorPalette.stellar_gold },   // O - 恒星の金
+            { shape: [[0,1,0],[1,1,1]], color: colorPalette.nebula_purple }, // T - 星雲の紫
+            { shape: [[0,1,1],[1,1,0]], color: colorPalette.aurora_green },  // S - オーロラの緑
+            { shape: [[1,1,0],[0,1,1]], color: colorPalette.galaxy_pink },   // Z - 銀河のピンク
+            { shape: [[1,0,0],[1,1,1]], color: colorPalette.void_violet },   // J - 虚空の紫
+            { shape: [[0,0,1],[1,1,1]], color: colorPalette.mystic_magenta } // L - 神秘のマゼンタ
+        ];
+
+        // パーティクルエフェクト（ブロックの色に適応）
+        function createParticles(x, y, blockColor) {
+            for (let i = 0; i < 15; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.left = x + Math.random() * 30 + 'px';
+                particle.style.top = y + Math.random() * 30 + 'px';
+                particle.style.width = Math.random() * 8 + 3 + 'px';
+                particle.style.height = particle.style.width;
+                
+                // ブロックの色を基調としたパーティクル
+                const particleColor = blockColor;
+                const transparentColor = blockColor + '80';
+                
+                particle.style.background = `radial-gradient(circle, ${particleColor}, ${transparentColor})`;
+                particle.style.borderRadius = '50%';
+                particle.style.animation = 'particleFloat 1.5s ease-out forwards';
+                particle.style.boxShadow = `0 0 15px ${particleColor}, 0 0 30px ${transparentColor}`;
+                
+                // ランダムな方向への飛散効果
+                const angle = Math.random() * 360;
+                const distance = Math.random() * 50 + 20;
+                const translateX = Math.cos(angle * Math.PI / 180) * distance;
+                const translateY = Math.sin(angle * Math.PI / 180) * distance;
+                
+                particle.style.setProperty('--translateX', translateX + 'px');
+                particle.style.setProperty('--translateY', translateY + 'px');
+                
+                document.body.appendChild(particle);
+                
+                setTimeout(() => {
+                    if (particle.parentNode) {
+                        particle.parentNode.removeChild(particle);
+                    }
+                }, 1500);
+            }
+        }
+
+        // ランダムピース生成
+        function getRandomPiece() {
+            const piece = pieces[Math.floor(Math.random() * pieces.length)];
+            return {
+                shape: piece.shape.map(row => [...row]),
+                color: piece.color
+            };
+        }
+
+        // ピース回転
+        function rotatePiece(piece) {
+            const rotated = [];
+            for (let i = 0; i < piece.shape[0].length; i++) {
+                rotated.push([]);
+                for (let j = piece.shape.length - 1; j >= 0; j--) {
+                    rotated[i].push(piece.shape[j][i]);
+                }
+            }
+            return { ...piece, shape: rotated };
+        }
+
+        // 衝突検出
+        function isValidMove(piece, x, y) {
+            for (let py = 0; py < piece.shape.length; py++) {
+                for (let px = 0; px < piece.shape[py].length; px++) {
+                    if (piece.shape[py][px]) {
+                        const newX = x + px;
+                        const newY = y + py;
+                        
+                        if (newX < 0 || newX >= BOARD_WIDTH || 
+                            newY >= BOARD_HEIGHT ||
+                            (newY >= 0 && gameState.board[newY][newX])) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        // ピースを盤面に固定
+        function placePiece() {
+            for (let py = 0; py < gameState.currentPiece.shape.length; py++) {
+                for (let px = 0; px < gameState.currentPiece.shape[py].length; px++) {
+                    if (gameState.currentPiece.shape[py][px]) {
+                        const boardY = gameState.currentY + py;
+                        const boardX = gameState.currentX + px;
+                        
+                        if (boardY >= 0) {
+                            gameState.board[boardY][boardX] = gameState.currentPiece.color;
+                            // ブロックの色に適応したパーティクルエフェクト
+                            createParticles(
+                                boardX * BLOCK_SIZE + canvas.offsetLeft,
+                                boardY * BLOCK_SIZE + canvas.offsetTop,
+                                gameState.currentPiece.color  // 現在のピースの色を使用
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // ライン消去
+        function clearLines() {
+            let linesCleared = 0;
+            
+            for (let y = BOARD_HEIGHT - 1; y >= 0; y--) {
+                if (gameState.board[y].every(cell => cell !== 0)) {
+                    // ライン消去エフェクト
+                    for (let x = 0; x < BOARD_WIDTH; x++) {
+                        createParticles(
+                            x * BLOCK_SIZE + canvas.offsetLeft,
+                            y * BLOCK_SIZE + canvas.offsetTop,
+                            gameState.board[y][x]
+                        );
+                    }
+                    
+                    gameState.board.splice(y, 1);
+                    gameState.board.unshift(Array(BOARD_WIDTH).fill(0));
+                    linesCleared++;
+                    y++; // 同じ行を再チェック
+                }
+            }
+            
+            if (linesCleared > 0) {
+                sounds.lineClear(); // ライン消去音
+                gameState.lines += linesCleared;
+                gameState.score += linesCleared * 100 * gameState.level;
+                gameState.level = Math.floor(gameState.lines / 10) + 1;
+                gameState.dropInterval = Math.max(100, 1000 - (gameState.level - 1) * 100);
+                
+                updateUI();
+            }
+        }
+
+        // 新しいピース生成
+        function spawnPiece() {
+            gameState.currentPiece = getRandomPiece();
+            gameState.currentX = Math.floor(BOARD_WIDTH / 2) - Math.floor(gameState.currentPiece.shape[0].length / 2);
+            gameState.currentY = 0;
+            
+            if (!isValidMove(gameState.currentPiece, gameState.currentX, gameState.currentY)) {
+                gameState.gameOver = true;
+                sounds.gameOver(); // ゲームオーバー音
+                stopBGM(); // BGM停止
+                document.getElementById('gameOver').style.display = 'block';
+                document.getElementById('finalScore').textContent = gameState.score;
+            }
+        }
+
+        // 描画
+        function draw() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // グリッド描画
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= BOARD_WIDTH; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * BLOCK_SIZE, 0);
+                ctx.lineTo(x * BLOCK_SIZE, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= BOARD_HEIGHT; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * BLOCK_SIZE);
+                ctx.lineTo(canvas.width, y * BLOCK_SIZE);
+                ctx.stroke();
+            }
+            
+            // 固定されたブロック描画
+            for (let y = 0; y < BOARD_HEIGHT; y++) {
+                for (let x = 0; x < BOARD_WIDTH; x++) {
+                    if (gameState.board[y][x]) {
+                        drawBlock(x, y, gameState.board[y][x]);
+                    }
+                }
+            }
+            
+            // 現在のピース描画
+            if (gameState.currentPiece) {
+                for (let py = 0; py < gameState.currentPiece.shape.length; py++) {
+                    for (let px = 0; px < gameState.currentPiece.shape[py].length; px++) {
+                        if (gameState.currentPiece.shape[py][px]) {
+                            drawBlock(
+                                gameState.currentX + px,
+                                gameState.currentY + py,
+                                gameState.currentPiece.color
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        function drawBlock(x, y, color) {
+            const pixelX = x * BLOCK_SIZE;
+            const pixelY = y * BLOCK_SIZE;
+            
+            // 神秘的なグラデーション効果
+            const gradient = ctx.createRadialGradient(
+                pixelX + BLOCK_SIZE/2, pixelY + BLOCK_SIZE/2, 0,
+                pixelX + BLOCK_SIZE/2, pixelY + BLOCK_SIZE/2, BLOCK_SIZE/2
+            );
+            gradient.addColorStop(0, color + 'FF');
+            gradient.addColorStop(0.7, color + 'CC');
+            gradient.addColorStop(1, color + '66');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(pixelX, pixelY, BLOCK_SIZE, BLOCK_SIZE);
+            
+            // 内側の光る効果
+            const innerGradient = ctx.createRadialGradient(
+                pixelX + BLOCK_SIZE/3, pixelY + BLOCK_SIZE/3, 0,
+                pixelX + BLOCK_SIZE/3, pixelY + BLOCK_SIZE/3, BLOCK_SIZE/4
+            );
+            innerGradient.addColorStop(0, '#FFFFFF80');
+            innerGradient.addColorStop(1, color + '00');
+            
+            ctx.fillStyle = innerGradient;
+            ctx.fillRect(pixelX + 2, pixelY + 2, BLOCK_SIZE - 4, BLOCK_SIZE - 4);
+            
+            // 神秘的な光る縁
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 15;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.strokeRect(pixelX + 1, pixelY + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+            
+            // 追加の光る効果
+            ctx.shadowBlur = 25;
+            ctx.shadowColor = color + '80';
+            ctx.strokeRect(pixelX + 3, pixelY + 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6);
+            
+            ctx.shadowBlur = 0;
+        }
+
+        // UI更新
+        function updateUI() {
+            document.getElementById('score').textContent = gameState.score;
+            document.getElementById('level').textContent = gameState.level;
+            document.getElementById('lines').textContent = gameState.lines;
+        }
+
+        // ゲームループ
+        function gameLoop(timestamp) {
+            if (!gameState.gameOver) {
+                if (timestamp - gameState.dropTime > gameState.dropInterval) {
+                    if (gameState.currentPiece && isValidMove(gameState.currentPiece, gameState.currentX, gameState.currentY + 1)) {
+                        gameState.currentY++;
+                    } else {
+                        if (gameState.currentPiece) {
+                            placePiece();
+                            clearLines();
+                        }
+                        spawnPiece();
+                    }
+                    gameState.dropTime = timestamp;
+                }
+                
+                draw();
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        // コントロール
+        function handleInput(action) {
+            if (gameState.gameOver || !gameState.currentPiece) return;
+            
+            switch(action) {
+                case 'left':
+                    if (isValidMove(gameState.currentPiece, gameState.currentX - 1, gameState.currentY)) {
+                        gameState.currentX--;
+                        sounds.move();
+                    }
+                    break;
+                case 'right':
+                    if (isValidMove(gameState.currentPiece, gameState.currentX + 1, gameState.currentY)) {
+                        gameState.currentX++;
+                        sounds.move();
+                    }
+                    break;
+                case 'down':
+                    if (isValidMove(gameState.currentPiece, gameState.currentX, gameState.currentY + 1)) {
+                        gameState.currentY++;
+                        gameState.score += 1;
+                        updateUI();
+                        sounds.drop();
+                    }
+                    break;
+                case 'rotate':
+                    const rotated = rotatePiece(gameState.currentPiece);
+                    if (isValidMove(rotated, gameState.currentX, gameState.currentY)) {
+                        gameState.currentPiece = rotated;
+                        sounds.rotate();
+                    }
+                    break;
+            }
+        }
+
+        // イベントリスナー
+        document.addEventListener('keydown', (e) => {
+            switch(e.key) {
+                case 'ArrowLeft': handleInput('left'); break;
+                case 'ArrowRight': handleInput('right'); break;
+                case 'ArrowDown': handleInput('down'); break;
+                case 'ArrowUp': 
+                case ' ': handleInput('rotate'); break;
+                case 'm':
+                case 'M': toggleMute(); break;
+            }
+        });
+
+        // タッチコントロール
+        document.getElementById('leftBtn').addEventListener('click', () => handleInput('left'));
+        document.getElementById('rightBtn').addEventListener('click', () => handleInput('right'));
+        document.getElementById('downBtn').addEventListener('click', () => handleInput('down'));
+        document.getElementById('rotateBtn').addEventListener('click', () => handleInput('rotate'));
+        document.getElementById('muteBtn').addEventListener('click', toggleMute);
+
+        // 音声制御
+        function toggleMute() {
+            isMuted = !isMuted;
+            const muteBtn = document.getElementById('muteBtn');
+            
+            if (isMuted) {
+                muteBtn.textContent = '🔇';
+                stopBGM();
+            } else {
+                muteBtn.textContent = '🔊';
+                // AudioContextを再開（ブラウザの自動再生ポリシー対応）
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().then(() => {
+                        startBGM();
+                    });
+                } else {
+                    startBGM();
+                }
+            }
+        }
+
+        // 初回クリックでオーディオを有効化
+        document.addEventListener('click', function initAudio() {
+            if (audioContext.state === 'suspended') {
+                audioContext.resume().then(() => {
+                    if (!isMuted) startBGM();
+                });
+            }
+            document.removeEventListener('click', initAudio);
+        }, { once: true });
+
+        // ゲーム再開
+        function restartGame() {
+            gameState = {
+                board: Array(BOARD_HEIGHT).fill().map(() => Array(BOARD_WIDTH).fill(0)),
+                currentPiece: null,
+                currentX: 0,
+                currentY: 0,
+                score: 0,
+                level: 1,
+                lines: 0,
+                gameOver: false,
+                dropTime: 0,
+                dropInterval: 1000
+            };
+            
+            document.getElementById('gameOver').style.display = 'none';
+            updateUI();
+            spawnPiece();
+            
+            // BGM再開
+            if (!isMuted) {
+                startBGM();
+            }
+        }
+
+        // ゲーム開始
+        updateUI();
+        spawnPiece();
+        
+        // BGM開始（ユーザー操作後）
+        setTimeout(() => {
+            if (!isMuted && audioContext.state !== 'suspended') {
+                startBGM();
+            }
+        }, 1000);
+        
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
